@@ -1,0 +1,174 @@
+/* Styles personnalisés pour l'application RAG PDF */
+
+/* Animations */
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+@keyframes slideIn {
+    from { transform: translateY(20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+/* Classes utilitaires */
+.pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.slide-in {
+    animation: slideIn 0.3s ease-out;
+}
+
+/* Styles spécifiques */
+.file-upload-zone {
+    transition: all 0.3s ease;
+    border: 2px dashed #cbd5e0;
+}
+
+.file-upload-zone:hover {
+    border-color: #4299e1;
+    background-color: #f7fafc;
+}
+
+.file-upload-zone.dragover {
+    border-color: #4299e1;
+    background-color: #ebf8ff;
+}
+
+.chat-message {
+    border-radius: 18px;
+    max-width: 85%;
+    word-wrap: break-word;
+}
+
+.user-message {
+    background: linear-gradient(135deg, #4299e1 0%, #3182ce 100%);
+    color: white;
+    margin-left: auto;
+    border-bottom-right-radius: 4px;
+}
+
+.assistant-message {
+    background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
+    color: #2d3748;
+    margin-right: auto;
+    border-bottom-left-radius: 4px;
+}
+
+.source-highlight {
+    position: relative;
+    transition: all 0.2s ease;
+}
+
+.source-highlight:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.progress-bar-gradient {
+    background: linear-gradient(90deg, #4fd1c5 0%, #4299e1 100%);
+}
+
+.confidence-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.confidence-high {
+    background-color: #c6f6d5;
+    color: #22543d;
+}
+
+.confidence-medium {
+    background-color: #fed7d7;
+    color: #742a2a;
+}
+
+.confidence-low {
+    background-color: #feebc8;
+    color: #744210;
+}
+
+/* Scrollbar personnalisée */
+.custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #a1a1a1;
+}
+
+/* Loader */
+.loader-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.loader-dots div {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #4299e1;
+    animation: loader-dots 1.4s ease-in-out infinite both;
+}
+
+.loader-dots div:nth-child(1) {
+    animation-delay: -0.32s;
+}
+
+.loader-dots div:nth-child(2) {
+    animation-delay: -0.16s;
+}
+
+@keyframes loader-dots {
+    0%, 80%, 100% {
+        transform: scale(0);
+    }
+    40% {
+        transform: scale(1);
+    }
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+    .chat-message {
+        max-width: 95%;
+    }
+    
+    .mobile-stack {
+        flex-direction: column !important;
+        gap: 1rem !important;
+    }
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+    .assistant-message {
+        background: linear-gradient(135deg, #2d3748 0%, #4a5568 100%);
+        color: #e2e8f0;
+    }
+    
+    .file-upload-zone {
+        border-color: #4a5568;
+    }
+    
+    .file-upload-zone:hover {
+        border-color: #63b3ed;
+        background-color: #2d3748;
+    }
+}

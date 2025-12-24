@@ -1,0 +1,31 @@
+rag-pdf-app/
+│
+├── app.py
+├── requirements.txt
+├── config.py
+├── README.md
+│
+├── static/
+│   ├── css/
+│   │   └── style.css
+│   └── uploads/
+│
+├── templates/
+│   ├── base.html
+│   ├── index.html
+│   ├── upload.html
+│   └── chat.html
+│
+├── src/
+│   ├── __init__.py
+│   ├── document_processor.py
+│   ├── embeddings.py
+│   ├── retriever.py
+│   └── generator.py
+│
+├── data/
+│   ├── processed/
+│   └── vector_store/
+│
+└── models/
+    └── download_models.py

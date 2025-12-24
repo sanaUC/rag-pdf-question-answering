@@ -1,0 +1,719 @@
+{% extends "base.html" %}
+
+{% block title %}Chat - RAG PDF{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto h-screen flex flex-col">
+    <!-- En-tête -->
+    <div class="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                    <i class="fas fa-file-pdf text-blue-600"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold text-gray-800" id="documentTitle">
+                        {% if current_document %}
+                            {{ current_document }}
+                        {% else %}
+                            Aucun document chargé
+                        {% endif %}
+                    </h2>
+                    <p class="text-sm text-gray-500" id="documentInfo">
+                        {% if document_metadata %}
+                            {{ document_metadata.total_pages }} pages • {{ document_metadata.total_chunks }} segments
+                        {% else %}
+                            Téléversez un document pour commencer
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <a href="/upload" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition duration-200">
+                    <i class="fas fa-plus mr-1"></i> Nouveau
+                </a>
+                <button onclick="clearConversation()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg text-sm font-semibold transition duration-200">
+                    <i class="fas fa-trash-alt mr-1"></i> Effacer
+                </button>
+                <a href="/" class="text-gray-600 hover:text-gray-800 transition duration-200">
+                    <i class="fas fa-home text-xl"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zone de conversation -->
+    <div id="chatContainer" class="flex-1 overflow-y-auto p-6 space-y-6">
+        <!-- Message de bienvenue -->
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 max-w-3xl">
+            <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-robot text-green-600"></i>
+                </div>
+                <div class="flex-1">
+                    <div class="font-semibold text-gray-700 mb-1">Assistant RAG</div>
+                    <p class="text-gray-600">
+                        Bonjour ! Je suis votre assistant intelligent pour analyser les documents PDF. 
+                        {% if current_document %}
+                            Je suis prêt à répondre à vos questions sur <span class="font-semibold">{{ current_document }}</span>.
+                        {% else %}
+                            Téléversez d'abord un document PDF pour que je puisse vous aider.
+                        {% endif %}
+                    </p>
+                    <div class="mt-3 text-sm text-gray-500">
+                        <i class="fas fa-lightbulb mr-1"></i>
+                        Exemples de questions : 
+                        <span class="italic">"Quelles sont les principales conclusions ?"</span>, 
+                        <span class="italic">"Résumez le chapitre 3"</span>, 
+                        <span class="italic">"Qui est l'auteur ?"</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Messages de la conversation -->
+        <div id="messagesContainer">
+            <!-- Les messages seront ajoutés ici dynamiquement -->
+        </div>
+
+        <!-- Indicateur de chargement -->
+        <div id="loadingIndicator" class="hidden">
+            <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 max-w-3xl">
+                <div class="flex items-start space-x-3">
+                    <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-robot text-green-600"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="font-semibold text-gray-700 mb-2">Assistant RAG</div>
+                        <div class="flex space-x-1">
+                            <div class="w-2 h-2 bg-blue-600 rounded-full animate-bounce"></div>
+                            <div class="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                            <div class="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                        </div>
+                        <p class="text-sm text-gray-500 mt-2">Recherche dans le document...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zone de saisie -->
+    <div class="border-t border-gray-200 bg-white p-6">
+        <form id="chatForm" class="space-y-4">
+            <div class="flex space-x-3">
+                <textarea 
+                    id="messageInput" 
+                    rows="2"
+                    class="flex-1 border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none transition duration-200"
+                    placeholder="Posez votre question ici... (Appuyez sur Entrée pour envoyer, Shift+Entrée pour une nouvelle ligne)"
+                    {% if not current_document %}disabled{% endif %}
+                ></textarea>
+                <button 
+                    type="submit"
+                    id="sendButton"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed self-end transition duration-200"
+                    {% if not current_document %}disabled{% endif %}
+                >
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+            <div class="flex justify-between items-center text-sm text-gray-500">
+                <div>
+                    {% if current_document %}
+                        <i class="fas fa-check-circle text-green-500 mr-1"></i>
+                        Document chargé : <span class="font-semibold">{{ current_document }}</span>
+                    {% else %}
+                        <i class="fas fa-exclamation-circle text-yellow-500 mr-1"></i>
+                        <a href="/upload" class="text-blue-600 hover:text-blue-800 transition duration-200">Téléversez un document</a> pour commencer
+                    {% endif %}
+                </div>
+                <div class="flex items-center space-x-4">
+                    <label class="flex items-center space-x-2">
+                        <input type="checkbox" id="showSources" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span>Afficher les sources</span>
+                    </label>
+                    <button type="button" onclick="suggestQuestions()" class="text-blue-600 hover:text-blue-800 transition duration-200">
+                        <i class="fas fa-magic mr-1"></i> Suggestions
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Suggestions de questions -->
+    <div id="suggestionsPanel" class="hidden bg-gray-50 border-t border-gray-200 p-4">
+        <div class="flex justify-between items-center mb-3">
+            <h4 class="font-semibold text-gray-700">
+                <i class="fas fa-lightbulb mr-2"></i>Questions suggérées
+            </h4>
+            <button onclick="closeSuggestions()" class="text-gray-500 hover:text-gray-700 transition duration-200">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Résumé</div>
+                <div class="text-gray-600">Quel est le résumé du document ?</div>
+            </button>
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Auteur</div>
+                <div class="text-gray-600">Qui est l'auteur de ce document ?</div>
+            </button>
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Conclusion</div>
+                <div class="text-gray-600">Quelles sont les conclusions principales ?</div>
+            </button>
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Méthodologie</div>
+                <div class="text-gray-600">Quelle méthodologie est utilisée ?</div>
+            </button>
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Chiffres clés</div>
+                <div class="text-gray-600">Quels sont les chiffres clés mentionnés ?</div>
+            </button>
+            <button onclick="useSuggestion(this)" class="bg-white hover:bg-gray-100 border border-gray-200 rounded-lg p-3 text-left text-sm transition duration-200">
+                <div class="font-semibold text-gray-800 mb-1">Recommandations</div>
+                <div class="text-gray-600">Quelles recommandations sont faites ?</div>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal des sources -->
+<div id="sourcesModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-lg bg-white">
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-2xl font-bold text-gray-800">
+                <i class="fas fa-map-marker-alt mr-2"></i>Sources de la réponse
+            </h3>
+            <button onclick="closeSourcesModal()" class="text-gray-500 hover:text-gray-700 text-2xl transition duration-200">
+                &times;
+            </button>
+        </div>
+        <div id="sourcesContent" class="space-y-4 max-h-96 overflow-y-auto">
+            <!-- Le contenu des sources sera inséré ici -->
+        </div>
+        <div class="mt-6 flex justify-end">
+            <button onclick="closeSourcesModal()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-2 rounded-lg font-semibold transition duration-200">
+                Fermer
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de détail de source -->
+<div id="sourceDetailModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-full max-w-3xl shadow-lg rounded-lg bg-white">
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-2xl font-bold text-gray-800">
+                <i class="fas fa-file-alt mr-2"></i>Détail de la source
+            </h3>
+            <button onclick="closeSourceDetailModal()" class="text-gray-500 hover:text-gray-700 text-2xl transition duration-200">
+                &times;
+            </button>
+        </div>
+        <div id="sourceDetailContent" class="space-y-4">
+            <!-- Le contenu détaillé de la source sera inséré ici -->
+        </div>
+        <div class="mt-6 flex justify-end">
+            <button onclick="closeSourceDetailModal()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-2 rounded-lg font-semibold transition duration-200">
+                Fermer
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Variables globales
+    let conversationHistory = [];
+    let currentSources = [];
+
+    // Initialisation
+    document.addEventListener('DOMContentLoaded', function() {
+        // Gestion du formulaire
+        const chatForm = document.getElementById('chatForm');
+        const messageInput = document.getElementById('messageInput');
+        
+        // Charger l'historique depuis le localStorage
+        loadConversationHistory();
+        
+        // Auto-resize du textarea
+        messageInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+        
+        // Gestion du formulaire
+        chatForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            sendMessage();
+        });
+        
+        // Gestion des touches
+        messageInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+        
+        // Scroller vers le bas
+        scrollToBottom();
+    });
+
+    // Envoyer un message
+    function sendMessage() {
+        const messageInput = document.getElementById('messageInput');
+        const message = messageInput.value.trim();
+        
+        if (!message) {
+            return;
+        }
+        
+        // Ajouter le message utilisateur
+        addMessage(message, 'user');
+        messageInput.value = '';
+        messageInput.style.height = 'auto';
+        
+        // Afficher l'indicateur de chargement
+        showLoading(true);
+        
+        // Envoyer la requête
+        fetch('/ask', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ question: message })
+        })
+        .then(response => response.json())
+        .then(data => {
+            // Cacher l'indicateur de chargement
+            showLoading(false);
+            
+            if (data.error) {
+                addMessage(`Erreur: ${data.error}`, 'assistant', null, true);
+                return;
+            }
+            
+            // Stocker les sources pour cette réponse
+            currentSources = data.sources || [];
+            
+            // Ajouter la réponse de l'assistant
+            addMessage(data.answer, 'assistant', data);
+            
+            // Sauvegarder dans l'historique
+            saveToHistory(message, data);
+        })
+        .catch(error => {
+            showLoading(false);
+            addMessage(`Erreur de connexion: ${error.message}`, 'assistant', null, true);
+            console.error('Error:', error);
+        });
+    }
+
+    // Ajouter un message à l'interface
+    function addMessage(text, sender, data = null, isError = false) {
+        const messagesContainer = document.getElementById('messagesContainer');
+        const messageId = 'msg-' + Date.now();
+        
+        let messageHtml = '';
+        
+        if (sender === 'user') {
+            messageHtml = `
+                <div id="${messageId}" class="flex justify-end mb-4 animate-slide-in-right">
+                    <div class="bg-blue-600 text-white rounded-2xl rounded-tr-none px-5 py-3 max-w-3xl">
+                        <div class="font-medium">${escapeHtml(text)}</div>
+                    </div>
+                </div>
+            `;
+        } else {
+            // Formater la réponse de l'assistant
+            let sourcesHtml = '';
+            if (data && data.sources && data.sources.length > 0) {
+                const showSources = document.getElementById('showSources').checked;
+                
+                if (showSources) {
+                    sourcesHtml = `
+                        <div class="mt-4 border-t border-gray-200 pt-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-sm font-semibold text-gray-700">
+                                    <i class="fas fa-map-marker-alt mr-2"></i>${data.total_sources} sources trouvées
+                                </span>
+                                <span class="text-xs px-3 py-1 rounded-full ${getConfidenceClass(data.confidence)}">
+                                    ${data.confidence}% de confiance
+                                </span>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                ${data.sources.slice(0, 4).map((source, index) => `
+                                    <div class="bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition duration-200">
+                                        <div class="flex justify-between items-start mb-2">
+                                            <span class="font-medium text-gray-800 text-sm">Source ${index + 1}</span>
+                                            <span class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">${source.position}</span>
+                                        </div>
+                                        <p class="text-gray-600 text-sm mb-2 line-clamp-3">${truncateText(source.text, 120)}</p>
+                                        <button onclick="viewSourceDetail(${index})" class="text-blue-600 hover:text-blue-800 text-xs font-medium">
+                                            <i class="fas fa-external-link-alt mr-1"></i>Voir détails
+                                        </button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            ${data.sources.length > 4 ? `
+                                <button onclick="showAllSources()" class="mt-3 w-full text-center text-blue-600 hover:text-blue-800 text-sm font-medium">
+                                    <i class="fas fa-chevron-down mr-1"></i>Voir toutes les sources (${data.sources.length})
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                } else {
+                    sourcesHtml = `
+                        <div class="mt-3 flex items-center justify-between">
+                            <span class="text-sm text-gray-500">
+                                <i class="fas fa-info-circle mr-1"></i>${data.total_sources} sources trouvées
+                            </span>
+                            <button onclick="showAllSources()" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                                <i class="fas fa-eye mr-1"></i>Afficher les sources
+                            </button>
+                        </div>
+                    `;
+                }
+            }
+            
+            messageHtml = `
+                <div id="${messageId}" class="mb-4 animate-slide-in-left">
+                    <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 max-w-3xl">
+                        <div class="flex items-start space-x-3">
+                            <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
+                                <i class="fas fa-robot text-green-600"></i>
+                            </div>
+                            <div class="flex-1">
+                                <div class="font-semibold text-gray-700 mb-2">Assistant RAG</div>
+                                <div class="text-gray-600 whitespace-pre-wrap">
+                                    ${formatResponse(text)}
+                                </div>
+                                ${sourcesHtml}
+                                ${isError ? `
+                                    <div class="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                                        <div class="flex items-center text-red-600">
+                                            <i class="fas fa-exclamation-triangle mr-2"></i>
+                                            <span class="text-sm font-medium">Une erreur est survenue lors de la génération de la réponse</span>
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        messagesContainer.insertAdjacentHTML('beforeend', messageHtml);
+        scrollToBottom();
+    }
+
+    // Formater la réponse
+    function formatResponse(text) {
+        // Convertir les sauts de ligne en <br> et échapper le HTML
+        let formatted = escapeHtml(text).replace(/\n/g, '<br>');
+        
+        // Mettre en évidence les références aux pages
+        formatted = formatted.replace(/page\s+(\d+)/gi, '<span class="bg-yellow-100 text-yellow-800 px-1 rounded font-medium">page $1</span>');
+        
+        // Mettre en évidence les citations importantes
+        formatted = formatted.replace(/"(.*?)"/g, '<span class="italic text-gray-700">"$1"</span>');
+        
+        return formatted;
+    }
+
+    // Afficher/masquer l'indicateur de chargement
+    function showLoading(show) {
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const sendButton = document.getElementById('sendButton');
+        
+        if (show) {
+            loadingIndicator.classList.remove('hidden');
+            sendButton.disabled = true;
+            sendButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        } else {
+            loadingIndicator.classList.add('hidden');
+            sendButton.disabled = false;
+            sendButton.innerHTML = '<i class="fas fa-paper-plane"></i>';
+        }
+        
+        scrollToBottom();
+    }
+
+    // Scroller vers le bas
+    function scrollToBottom() {
+        const chatContainer = document.getElementById('chatContainer');
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    // Sauvegarder dans l'historique
+    function saveToHistory(question, answerData) {
+        const conversation = {
+            timestamp: new Date().toISOString(),
+            question: question,
+            answer: answerData.answer,
+            sources: answerData.sources,
+            confidence: answerData.confidence,
+            document: answerData.document
+        };
+        
+        conversationHistory.push(conversation);
+        
+        // Sauvegarder dans le localStorage (limité à 50 conversations)
+        if (conversationHistory.length > 50) {
+            conversationHistory = conversationHistory.slice(-50);
+        }
+        
+        localStorage.setItem('rag_conversation', JSON.stringify(conversationHistory));
+    }
+
+    // Charger l'historique
+    function loadConversationHistory() {
+        const saved = localStorage.getItem('rag_conversation');
+        if (saved) {
+            conversationHistory = JSON.parse(saved);
+            
+            // Afficher les 5 dernières conversations
+            conversationHistory.slice(-5).forEach(conv => {
+                addMessage(conv.question, 'user');
+                addMessage(conv.answer, 'assistant', {
+                    sources: conv.sources,
+                    confidence: conv.confidence,
+                    total_sources: conv.sources ? conv.sources.length : 0
+                });
+            });
+        }
+    }
+
+    // Effacer la conversation
+    function clearConversation() {
+        if (!confirm('Voulez-vous vraiment effacer toute la conversation ?')) {
+            return;
+        }
+        
+        const messagesContainer = document.getElementById('messagesContainer');
+        messagesContainer.innerHTML = '';
+        conversationHistory = [];
+        localStorage.removeItem('rag_conversation');
+        currentSources = [];
+        
+        // Afficher le message de bienvenue
+        const welcomeMsg = "La conversation a été effacée. Posez une nouvelle question !";
+        addMessage(welcomeMsg, 'assistant');
+    }
+
+    // Afficher toutes les sources
+    function showAllSources() {
+        if (currentSources.length === 0) {
+            alert('Aucune source disponible');
+            return;
+        }
+        
+        const modal = document.getElementById('sourcesModal');
+        const content = document.getElementById('sourcesContent');
+        
+        content.innerHTML = currentSources.map((source, index) => `
+            <div class="bg-gray-50 rounded-xl p-5 border border-gray-200">
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <span class="font-bold text-lg text-blue-700">Source ${index + 1}</span>
+                        <span class="ml-3 text-sm text-gray-600 bg-gray-100 px-3 py-1 rounded-full">${source.position}</span>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold ${getConfidenceClass(source.confidence)}">
+                        ${source.confidence}% confiance
+                    </span>
+                </div>
+                <div class="mb-4 p-4 bg-white rounded-lg border border-gray-300">
+                    <p class="text-gray-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(source.text)}</p>
+                </div>
+                <div class="flex justify-between text-sm text-gray-500">
+                    <div class="flex items-center">
+                        <i class="fas fa-file-alt mr-2"></i>
+                        <span>Document: ${source.document || 'Non spécifié'}</span>
+                    </div>
+                    <div class="flex items-center">
+                        <i class="fas fa-hashtag mr-2"></i>
+                        <span>ID: ${source.chunk_id || 'N/A'}</span>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+        
+        modal.classList.remove('hidden');
+    }
+
+    // Fermer le modal des sources
+    function closeSourcesModal() {
+        document.getElementById('sourcesModal').classList.add('hidden');
+    }
+
+    // Voir le détail d'une source spécifique
+    function viewSourceDetail(index) {
+        if (!currentSources[index]) return;
+        
+        const source = currentSources[index];
+        const modal = document.getElementById('sourceDetailModal');
+        const content = document.getElementById('sourceDetailContent');
+        
+        content.innerHTML = `
+            <div class="bg-gray-50 rounded-xl p-5">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h4 class="font-bold text-xl text-gray-800 mb-1">Source ${index + 1}</h4>
+                        <div class="flex items-center space-x-3">
+                            <span class="text-gray-600">
+                                <i class="fas fa-file-pdf mr-1"></i>
+                                ${source.document || 'Document PDF'}
+                            </span>
+                            <span class="text-gray-600">
+                                <i class="fas fa-map-marker-alt mr-1"></i>
+                                ${source.position}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="px-4 py-2 rounded-full ${getConfidenceClass(source.confidence)} font-semibold">
+                            ${source.confidence}% de confiance
+                        </div>
+                        <div class="text-sm text-gray-500 mt-1">Score: ${source.score ? source.score.toFixed(3) : 'N/A'}</div>
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <h5 class="font-semibold text-gray-700 mb-3">Extrait du document :</h5>
+                    <div class="bg-white p-5 rounded-lg border border-gray-300 shadow-sm">
+                        <p class="text-gray-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(source.text)}</p>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4 text-sm">
+                    <div class="bg-white p-4 rounded-lg border border-gray-200">
+                        <div class="font-medium text-gray-600 mb-1">Informations techniques</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">ID du segment:</span>
+                                <span class="font-medium">${source.chunk_id || 'N/A'}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">Pages totales:</span>
+                                <span class="font-medium">${source.total_pages || 'N/A'}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">Mots:</span>
+                                <span class="font-medium">${source.word_count || source.text.split(' ').length}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg border border-gray-200">
+                        <div class="font-medium text-gray-600 mb-1">Métadonnées</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">Hash du fichier:</span>
+                                <span class="font-mono text-xs truncate">${source.file_hash || 'N/A'}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">Score de similarité:</span>
+                                <span class="font-medium">${source.score ? (source.score * 100).toFixed(1) + '%' : 'N/A'}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        modal.classList.remove('hidden');
+    }
+
+    // Fermer le modal de détail de source
+    function closeSourceDetailModal() {
+        document.getElementById('sourceDetailModal').classList.add('hidden');
+    }
+
+    // Afficher les suggestions
+    function suggestQuestions() {
+        document.getElementById('suggestionsPanel').classList.remove('hidden');
+    }
+
+    // Fermer les suggestions
+    function closeSuggestions() {
+        document.getElementById('suggestionsPanel').classList.add('hidden');
+    }
+
+    // Utiliser une suggestion
+    function useSuggestion(button) {
+        const question = button.querySelector('.text-gray-600').textContent;
+        document.getElementById('messageInput').value = question;
+        document.getElementById('messageInput').focus();
+        document.getElementById('messageInput').style.height = 'auto';
+        document.getElementById('messageInput').style.height = (document.getElementById('messageInput').scrollHeight) + 'px';
+        closeSuggestions();
+    }
+
+    // Obtenir la classe CSS pour le niveau de confiance
+    function getConfidenceClass(confidence) {
+        if (confidence >= 80) return 'bg-green-100 text-green-800';
+        if (confidence >= 60) return 'bg-yellow-100 text-yellow-800';
+        return 'bg-red-100 text-red-800';
+    }
+
+    // Tronquer le texte
+    function truncateText(text, maxLength) {
+        if (text.length <= maxLength) return escapeHtml(text);
+        return escapeHtml(text.substring(0, maxLength)) + '...';
+    }
+
+    // Échapper le HTML
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+</script>
+
+<style>
+    /* Animations CSS pour Tailwind */
+    .animate-slide-in-left {
+        animation: slideInLeft 0.3s ease-out;
+    }
+    
+    .animate-slide-in-right {
+        animation: slideInRight 0.3s ease-out;
+    }
+    
+    @keyframes slideInLeft {
+        from {
+            transform: translateX(-20px);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    @keyframes slideInRight {
+        from {
+            transform: translateX(20px);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    /* Classe utilitaire pour limiter les lignes */
+    .line-clamp-3 {
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+    }
+</style>
+{% endblock %}

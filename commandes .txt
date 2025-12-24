@@ -1,0 +1,9 @@
+# Télécharger les modèles d'IA (peut prendre 10-30 minutes)
+python models\download_models.py
+
+***********************************************************
+
+# 2. Lancer l'application Flask
+python app.py
+
+***************************************************************

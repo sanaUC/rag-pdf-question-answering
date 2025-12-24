@@ -1,0 +1,7 @@
+ tous les éléments essentiels d’un RAG (Retrieval-Augmented Generation) :
+
+Récupération : via FAISS et BM25 pour obtenir les chunks pertinents.
+
+Augmentation : combiner plusieurs sources et scores pour enrichir le contexte.
+
+Génération : transformer le contexte récupéré + la question en réponse naturelle via un modèle comme Flan-T5.
